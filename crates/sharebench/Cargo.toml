@@ -1,0 +1,25 @@
+[package]
+name = "sharebench"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+axum.workspace = true
+blake3.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+log.workspace = true
+mdns-sd.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+sanitize-filename.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
