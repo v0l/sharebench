@@ -1371,6 +1371,7 @@ dependencies = [
 name = "sharebench"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "axum",
  "blake3",
  "bytes",

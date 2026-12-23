@@ -8,6 +8,7 @@ version = "0.1.0"
 
 [workspace.dependencies]
 sharebench = { path = "crates/sharebench" }
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 axum = { version = "0.8", default-features = false, features = ["json", "query", "tokio"] }
 blake3 = "1.8"
 bytes = "1"
