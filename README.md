@@ -30,7 +30,9 @@ Pairing shows a six digit code on both sides. Say yes only when they match. Ever
 needs a yes on the receiver (`receive --yes` accepts everything from paired machines).
 
 `sharebench offer <paths>` publishes files that paired machines list with `items` and get with
-`fetch`. Run a cut transfer again and it carries on where it stopped. `history` shows what was
+`fetch`. Run a cut transfer again and it carries on where it stopped. Partial transfers that are
+unused for 7 days are removed when the node opens, and `unpair` removes them for that machine.
+`history` shows what was
 done, `unpair` forgets a machine. A peer is a name, the start of its id, or `ip:port`.
 `--json` prints one JSON object per line; `--help` lists the exit codes.
 

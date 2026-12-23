@@ -3,7 +3,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use sharebench::{Arrival, Error, Handler, Item, Listening, Node, Offer, Peer, Source, save_into};
 use tempfile::TempDir;
@@ -306,4 +306,46 @@ async fn names_that_climb_out_are_refused() {
         assert!(matches!(sent, Err(Error::Peer(_))), "{name:?}: {sent:?}");
     }
     assert!(!b.handler.inbox.exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unpairing_removes_the_peers_partials() {
+    let (a, b) = paired().await;
+    let (_listening, addrs) = b.listen().await;
+    let flaky = Flaky::new(1, false);
+    assert!(a.node.send(&addrs, None, &flaky.item()).await.is_err());
+    let partials = b.dir.path().join("data/partial");
+    let peer_dir = partials.join(&a.node.id()[..16]);
+    assert!(std::fs::read_dir(&peer_dir).unwrap().next().is_some());
+    b.node.unpair(a.node.id()).unwrap();
+    assert!(!peer_dir.exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stale_partials_are_removed_on_open_and_fresh_ones_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let peer = data.join("partial/abcdef0123456789");
+    std::fs::create_dir_all(&peer).unwrap();
+    let old = peer.join("old.part");
+    let fresh = peer.join("fresh.part");
+    std::fs::write(&old, b"old").unwrap();
+    std::fs::write(&fresh, b"fresh").unwrap();
+    let eight_days = SystemTime::now() - Duration::from_secs(8 * 24 * 60 * 60);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&old)
+        .unwrap()
+        .set_modified(eight_days)
+        .unwrap();
+    let handler = Arc::new(Test {
+        inbox: dir.path().join("inbox"),
+        pair: true.into(),
+        yes: true.into(),
+        codes: Mutex::default(),
+        asked: 0.into(),
+    });
+    let _node = Node::open(&data, "beta", handler).unwrap();
+    assert!(!old.exists());
+    assert!(fresh.exists());
 }

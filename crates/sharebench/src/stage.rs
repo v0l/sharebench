@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use futures_util::{Stream, StreamExt};
@@ -12,6 +12,7 @@ use crate::wire::FileInfo;
 use crate::{Error, Result};
 
 const IDLE_LIMIT: Duration = Duration::from_secs(60);
+const PARTIAL_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 pub(crate) struct Staging {
     root: PathBuf,
@@ -36,11 +37,68 @@ impl Staging {
         }
     }
 
+    fn peer_dir(&self, peer: &str) -> PathBuf {
+        self.root.join(&peer[..16.min(peer.len())])
+    }
+
     pub fn path(&self, peer: &str, file: &FileInfo) -> PathBuf {
         let key = blake3::hash(format!("{}\n{}", file.path, file.hash).as_bytes());
-        self.root
-            .join(&peer[..16.min(peer.len())])
-            .join(format!("{}.part", key.to_hex()))
+        self.peer_dir(peer).join(format!("{}.part", key.to_hex()))
+    }
+
+    pub fn forget(&self, peer: &str) -> io::Result<()> {
+        let dir = self.peer_dir(peer);
+        match std::fs::remove_dir_all(&dir) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn expire(&self) -> io::Result<usize> {
+        self.expire_at(SystemTime::now(), PARTIAL_MAX_AGE)
+    }
+
+    pub fn expire_at(&self, now: SystemTime, max_age: Duration) -> io::Result<usize> {
+        let peers = match std::fs::read_dir(&self.root) {
+            Ok(peers) => peers,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
+            Err(e) => return Err(e),
+        };
+        let mut removed = 0;
+        for peer in peers {
+            let dir = peer?.path();
+            if !dir.is_dir() {
+                continue;
+            }
+            let mut files = match std::fs::read_dir(&dir) {
+                Ok(files) => files,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(e),
+            };
+            let mut empty = true;
+            for file in files.by_ref() {
+                let file = file?;
+                let meta = match file.metadata() {
+                    Ok(meta) => meta,
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                    Err(e) => return Err(e),
+                };
+                let stale = meta
+                    .modified()
+                    .is_ok_and(|t| now.duration_since(t).is_ok_and(|age| age > max_age));
+                if stale {
+                    std::fs::remove_file(file.path())?;
+                    removed += 1;
+                    log::info!("removed stale partial {}", file.path().display());
+                    continue;
+                }
+                empty = false;
+            }
+            if empty {
+                let _ = std::fs::remove_dir(&dir);
+            }
+        }
+        Ok(removed)
     }
 
     fn lock(&self, path: &Path) -> Arc<tokio::sync::Mutex<()>> {

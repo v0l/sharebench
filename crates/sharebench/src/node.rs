@@ -68,11 +68,15 @@ impl Node {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(data_dir, std::fs::Permissions::from_mode(0o700))?;
         }
+        let staging = Staging::new(data_dir);
+        if let Err(e) = staging.expire() {
+            log::warn!("cannot expire stale partials: {e}");
+        }
         Ok(Node(Arc::new(Inner {
             identity: Identity::load_or_create(data_dir)?,
             name: clean_name(name),
             store: Store::new(data_dir),
-            staging: Staging::new(data_dir),
+            staging,
             handler,
             items: Mutex::default(),
         })))
@@ -119,6 +123,7 @@ impl Node {
 
     pub fn unpair(&self, id: &str) -> Result<()> {
         self.0.store.update_peers(|p| p.retain(|p| p.id != id))?;
+        self.0.staging.forget(id)?;
         log::info!("unpaired {id}");
         Ok(())
     }
