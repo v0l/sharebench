@@ -1,0 +1,24 @@
+[package]
+name = "sharebench-cli"
+edition.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "sharebench"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+dirs.workspace = true
+flexi_logger.workspace = true
+gethostname.workspace = true
+log.workspace = true
+log-panics.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sharebench.workspace = true
+tokio.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
